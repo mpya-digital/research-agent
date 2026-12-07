@@ -12,6 +12,7 @@ import (
 // Config fields without a default tag are required.
 type Config struct {
 	DatabaseURL string `envvar:"DATABASE_URL"`
+	CoreAPIKey  string `envvar:"CORE_API_KEY"`
 }
 
 func LoadConfiguration() (*Config, error) {
