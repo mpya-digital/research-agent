@@ -1,0 +1,9 @@
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: research
+      POSTGRES_PASSWORD: research
+      POSTGRES_DB: research
+    ports:
+      - "5433:5432"
