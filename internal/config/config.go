@@ -1,0 +1,27 @@
+// Package config loads settings from environment variables, and from .env when present.
+package config
+
+import (
+	"errors"
+	"io/fs"
+
+	"github.com/joho/godotenv"
+	"github.com/plaid/go-envvar/envvar"
+)
+
+// Config fields without a default tag are required.
+type Config struct {
+	DatabaseURL string `envvar:"DATABASE_URL"`
+}
+
+func LoadConfiguration() (*Config, error) {
+	// .env only exists locally; it never overrides variables that are already set.
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	var cfg Config
+	if err := envvar.Parse(&cfg); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}

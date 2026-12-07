@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -12,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	appriver "github.com/mpya-digital/research-agent/internal/adapters/river"
+	"github.com/mpya-digital/research-agent/internal/config"
 )
 
 func main() {
@@ -25,12 +25,12 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	databaseURL := os.Getenv("DATABASE_URL")
-	if databaseURL == "" {
-		return errors.New("DATABASE_URL must be set")
+	cfg, err := config.LoadConfiguration()
+	if err != nil {
+		return err
 	}
 
-	pool, err := pgxpool.New(ctx, databaseURL)
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
