@@ -9,26 +9,27 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
+
+	"github.com/mpya-digital/research-agent/internal/services"
 )
 
 const DefaultBaseURL = "https://api.core.ac.uk/v3"
 
 type Repository interface {
-	SearchWorks(ctx context.Context, query string, limit, offset int) (*SearchResult, error)
+	Search(ctx context.Context, query string, limit, offset int) (*services.SearchResult, error)
 }
 
-type SearchResult struct {
+type searchResponse struct {
 	TotalHits int    `json:"totalHits"`
-	Limit     int    `json:"limit"`
-	Offset    int    `json:"offset"`
-	Results   []Work `json:"results"`
+	Results   []work `json:"results"`
 }
 
-type Work struct {
+type work struct {
 	ID            int64    `json:"id"`
 	Title         string   `json:"title"`
 	Abstract      string   `json:"abstract"`
-	Authors       []Author `json:"authors"`
+	Authors       []author `json:"authors"`
 	DOI           string   `json:"doi"`
 	ArxivID       string   `json:"arxivId"`
 	DocumentType  string   `json:"documentType"`
@@ -38,16 +39,10 @@ type Work struct {
 	CitationCount int      `json:"citationCount"`
 	DownloadURL   string   `json:"downloadUrl"`
 	FullText      string   `json:"fullText"`
-	Links         []Link   `json:"links"`
 }
 
-type Author struct {
+type author struct {
 	Name string `json:"name"`
-}
-
-type Link struct {
-	Type string `json:"type"`
-	URL  string `json:"url"`
 }
 
 type repository struct {
@@ -60,14 +55,59 @@ func NewRepository(baseURL, apiKey string, client *http.Client) Repository {
 	return &repository{baseURL: baseURL, apiKey: apiKey, client: client}
 }
 
-func (r *repository) SearchWorks(ctx context.Context, query string, limit, offset int) (*SearchResult, error) {
+func (r *repository) Search(ctx context.Context, query string, limit, offset int) (*services.SearchResult, error) {
 	params := url.Values{"q": {query}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}
 	// Trailing slash matters: without it CORE answers with a 301 redirect.
-	var res SearchResult
+	var res searchResponse
 	if err := r.get(ctx, "/search/works/?"+params.Encode(), &res); err != nil {
 		return nil, err
 	}
-	return &res, nil
+
+	docs := make([]services.Document, len(res.Results))
+	for i, w := range res.Results {
+		docs[i] = w.toDocument()
+	}
+	return &services.SearchResult{Documents: docs, TotalHits: res.TotalHits}, nil
+}
+
+func (w work) toDocument() services.Document {
+	authors := make([]string, len(w.Authors))
+	for i, a := range w.Authors {
+		authors[i] = a.Name
+	}
+
+	metadata := map[string]any{"citationCount": w.CitationCount}
+	for k, v := range map[string]string{
+		"doi": w.DOI, "arxivId": w.ArxivID, "documentType": w.DocumentType, "publisher": w.Publisher,
+	} {
+		if v != "" {
+			metadata[k] = v
+		}
+	}
+
+	return services.Document{
+		Source:      "core",
+		ExternalID:  strconv.FormatInt(w.ID, 10),
+		Title:       w.Title,
+		Summary:     w.Abstract,
+		Content:     w.FullText,
+		URL:         w.DownloadURL,
+		Authors:     authors,
+		PublishedAt: w.publishedAt(),
+		Metadata:    metadata,
+	}
+}
+
+// publishedAt falls back to January 1st of yearPublished when CORE has no full date.
+func (w work) publishedAt() *time.Time {
+	if t, err := time.Parse(time.RFC3339, w.PublishedDate); err == nil {
+		return &t
+	}
+	if w.YearPublished > 0 {
+		t := time.Date(w.YearPublished, time.January, 1, 0, 0, 0, 0, time.UTC)
+		return &t
+	}
+	return nil
 }
 
 func (r *repository) get(ctx context.Context, path string, out any) error {
