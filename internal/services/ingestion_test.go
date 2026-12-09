@@ -45,7 +45,7 @@ func (s *fakeStore) StoreDocuments(_ context.Context, docs []Document) error {
 	return s.err
 }
 
-func TestFetchAndStore(t *testing.T) {
+func TestIngest(t *testing.T) {
 	errSearch, errStore := errors.New("search boom"), errors.New("store boom")
 	tests := []struct {
 		name       string
@@ -97,7 +97,7 @@ func TestFetchAndStore(t *testing.T) {
 			src.log = &log
 			store := &fakeStore{err: tt.storeErr, log: &log}
 
-			n, err := NewFetcher(store).FetchAndStore(context.Background(), &src, "q", tt.maxResults)
+			n, err := NewIngestionService(store).Ingest(context.Background(), &src, "q", tt.maxResults)
 
 			if n != tt.wantN {
 				t.Errorf("stored = %d, want %d", n, tt.wantN)

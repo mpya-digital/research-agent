@@ -26,7 +26,7 @@ type Document struct {
 
 type SearchResult struct {
 	Documents []Document
-	TotalHits int // across all pages; FetchAndStore stops once it has stored this many
+	TotalHits int // across all pages; Ingest stops once it has stored this many
 }
 
 type Source interface {
@@ -37,17 +37,17 @@ type DocumentStore interface {
 	StoreDocuments(ctx context.Context, docs []Document) error
 }
 
-type Fetcher struct {
+type IngestionService struct {
 	store DocumentStore
 }
 
-func NewFetcher(store DocumentStore) *Fetcher {
-	return &Fetcher{store: store}
+func NewIngestionService(store DocumentStore) *IngestionService {
+	return &IngestionService{store: store}
 }
 
-// FetchAndStore searches src page by page and stores each page before fetching the next,
+// Ingest searches src page by page and stores each page before fetching the next,
 // so only one page is held in memory. It returns how many documents it stored.
-func (f *Fetcher) FetchAndStore(ctx context.Context, src Source, query string, maxResults int) (int, error) {
+func (s *IngestionService) Ingest(ctx context.Context, src Source, query string, maxResults int) (int, error) {
 	stored := 0
 	for stored < maxResults {
 		res, err := src.Search(ctx, query, min(pageSize, maxResults-stored), stored)
@@ -57,7 +57,7 @@ func (f *Fetcher) FetchAndStore(ctx context.Context, src Source, query string, m
 		if len(res.Documents) == 0 {
 			break
 		}
-		if err := f.store.StoreDocuments(ctx, res.Documents); err != nil {
+		if err := s.store.StoreDocuments(ctx, res.Documents); err != nil {
 			return stored, fmt.Errorf("store at offset %d: %w", stored, err)
 		}
 		stored += len(res.Documents)
