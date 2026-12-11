@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mpya-digital/research-agent/internal/adapters/postgres"
 	appriver "github.com/mpya-digital/research-agent/internal/adapters/river"
 	"github.com/mpya-digital/research-agent/internal/config"
 )
@@ -27,6 +28,10 @@ func main() {
 func run(ctx context.Context) error {
 	cfg, err := config.LoadConfiguration()
 	if err != nil {
+		return err
+	}
+
+	if err := postgres.Migrate(cfg.DatabaseURL); err != nil {
 		return err
 	}
 
