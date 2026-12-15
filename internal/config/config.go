@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"io/fs"
+	"time"
 
 	"github.com/joho/godotenv"
 	"github.com/plaid/go-envvar/envvar"
@@ -18,6 +19,11 @@ type Config struct {
 	OllamaURL       string `envvar:"OLLAMA_URL" default:"http://localhost:11434"`
 	GenerationModel string `envvar:"GENERATION_MODEL" default:"qwen3:4b-instruct"`
 	EmbeddingModel  string `envvar:"EMBEDDING_MODEL" default:"bge-m3"`
+
+	// RA-49. Empty GENERATION_REASONING_EFFORT sends nothing; set it (e.g. "none",
+	// "low") for a thinking model. GENERATION_TIMEOUT caps every model call.
+	GenerationReasoningEffort string        `envvar:"GENERATION_REASONING_EFFORT" default:""`
+	GenerationTimeout         time.Duration `envvar:"GENERATION_TIMEOUT" default:"5m"`
 }
 
 func LoadConfiguration() (*Config, error) {
