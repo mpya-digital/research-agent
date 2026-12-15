@@ -13,6 +13,11 @@ import (
 type Config struct {
 	DatabaseURL string `envvar:"DATABASE_URL"`
 	CoreAPIKey  string `envvar:"CORE_API_KEY"`
+
+	// Ollama serves the language and embedding models (RA-48).
+	OllamaURL       string `envvar:"OLLAMA_URL" default:"http://localhost:11434"`
+	GenerationModel string `envvar:"GENERATION_MODEL" default:"qwen3:4b-instruct"`
+	EmbeddingModel  string `envvar:"EMBEDDING_MODEL" default:"bge-m3"`
 }
 
 func LoadConfiguration() (*Config, error) {
