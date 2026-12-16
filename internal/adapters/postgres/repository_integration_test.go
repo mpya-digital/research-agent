@@ -17,7 +17,7 @@ import (
 
 func TestRepositoryIntegration(t *testing.T) {
 	ctx := context.Background()
-	ctr, err := tcpostgres.Run(ctx, "postgres:17", tcpostgres.BasicWaitStrategies())
+	ctr, err := tcpostgres.Run(ctx, "pgvector/pgvector:pg17", tcpostgres.BasicWaitStrategies())
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
 		t.Fatal(err)
