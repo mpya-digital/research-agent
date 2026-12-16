@@ -51,14 +51,6 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	client, err := appriver.NewClient(pool)
-	if err != nil {
-		return err
-	}
-	if err := client.Start(ctx); err != nil {
-		return err
-	}
-
 	models := ollama.NewClient(ollama.Config{
 		BaseURL:         cfg.OllamaURL,
 		GenerationModel: cfg.GenerationModel,
@@ -67,12 +59,21 @@ func run(ctx context.Context) error {
 		Timeout:         cfg.GenerationTimeout,
 	}, &http.Client{})
 	reasoning := services.NewReasoningService(models, models)
+	tables := postgres.NewReasoningTables(pool)
+
+	client, err := appriver.NewClient(pool, appriver.NewEmbedQuestionWorker(tables, models))
+	if err != nil {
+		return err
+	}
+	if err := client.Start(ctx); err != nil {
+		return err
+	}
 
 	server := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.HTTPPort),
 		Handler: httpapi.NewHandler(httpapi.Deps{
 			Reasoning: reasoning,
-			Approvals: postgres.NewApprovalStore(postgres.NewReasoningTables(pool), client),
+			Approvals: postgres.NewApprovalStore(tables, client),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

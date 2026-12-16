@@ -3,8 +3,6 @@ package river
 
 import (
 	"context"
-	"log/slog"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,10 +21,11 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return err
 }
 
-// NewClient returns a River client that works jobs once started.
-func NewClient(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
+// NewClient returns a River client that works the default queue once started.
+// The researcher queue is not worked here.
+func NewClient(pool *pgxpool.Pool, embedWorker *EmbedQuestionWorker) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &pingWorker{})
+	river.AddWorker(workers, embedWorker)
 
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues: map[string]river.QueueConfig{
@@ -37,24 +36,5 @@ func NewClient(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 		// inserted here but worked by another client, so don't require a
 		// worker for every kind this client inserts.
 		SkipUnknownJobCheck: true,
-		PeriodicJobs: []*river.PeriodicJob{
-			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
-				return pingArgs{}, nil
-			}, &river.PeriodicJobOpts{RunOnStart: true}),
-		},
 	})
-}
-
-// shortcut: placeholder so the client has a worker to start with, remove once real jobs exist.
-type pingArgs struct{}
-
-func (pingArgs) Kind() string { return "ping" }
-
-type pingWorker struct {
-	river.WorkerDefaults[pingArgs]
-}
-
-func (w *pingWorker) Work(ctx context.Context, job *river.Job[pingArgs]) error {
-	slog.InfoContext(ctx, "ping", "job", job.ID)
-	return nil
 }
