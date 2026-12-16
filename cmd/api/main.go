@@ -14,9 +14,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mpya-digital/research-agent/internal/adapters/httpapi"
+	"github.com/mpya-digital/research-agent/internal/adapters/ollama"
 	"github.com/mpya-digital/research-agent/internal/adapters/postgres"
 	appriver "github.com/mpya-digital/research-agent/internal/adapters/river"
 	"github.com/mpya-digital/research-agent/internal/config"
+	"github.com/mpya-digital/research-agent/internal/services"
 )
 
 func main() {
@@ -57,9 +59,18 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	models := ollama.NewClient(ollama.Config{
+		BaseURL:         cfg.OllamaURL,
+		GenerationModel: cfg.GenerationModel,
+		EmbeddingModel:  cfg.EmbeddingModel,
+		ReasoningEffort: cfg.GenerationReasoningEffort,
+		Timeout:         cfg.GenerationTimeout,
+	}, &http.Client{})
+	reasoning := services.NewReasoningService(models)
+
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),
-		Handler:           httpapi.NewHandler(),
+		Handler:           httpapi.NewHandler(httpapi.Deps{Reasoning: reasoning}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	serverErr := make(chan error, 1)
