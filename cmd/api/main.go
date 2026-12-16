@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mpya-digital/research-agent/internal/adapters/httpapi"
 	"github.com/mpya-digital/research-agent/internal/adapters/postgres"
 	appriver "github.com/mpya-digital/research-agent/internal/adapters/river"
 	"github.com/mpya-digital/research-agent/internal/config"
@@ -52,11 +56,28 @@ func run(ctx context.Context) error {
 	if err := client.Start(ctx); err != nil {
 		return err
 	}
-	slog.Info("started")
 
-	<-ctx.Done()
-	// ctx is already cancelled, so give running jobs their own time to finish.
+	server := &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),
+		Handler:           httpapi.NewHandler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	serverErr := make(chan error, 1)
+	go func() {
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
+		}
+	}()
+	slog.Info("started", "http", server.Addr)
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+	case runErr = <-serverErr:
+	}
+
+	// ctx may already be cancelled, so give open requests and running jobs their own time to finish.
 	stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return client.Stop(stopCtx)
+	return errors.Join(runErr, server.Shutdown(stopCtx), client.Stop(stopCtx))
 }
