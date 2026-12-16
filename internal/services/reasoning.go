@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 )
 
@@ -118,9 +119,20 @@ type QuestionToReplace struct {
 	GeneratedQuestion
 }
 
-// Regenerate asks the model for one new question per question in replace,
-// without repeating the kept ones, and calls onReplacement with the id of the
-// question each one replaces. New questions are matched to replace by order.
+// A new question whose vector is closer than this to the rejected question
+// (or to an earlier too-close attempt) counts as a copy and is not sent on.
+const regenerateMaxSimilarity = 0.9
+
+// How many times the model is asked in total for questions it has not yet
+// replaced with something different enough.
+const regenerateMaxAttempts = 3
+
+// Regenerate asks the model for one new question per rejected question in
+// replace, without repeating the kept ones, and calls onReplacement with the
+// id of the question each one replaces. New questions are matched to replace
+// by order. Each new question is embedded and compared with the question it
+// replaces; one that is too similar is dropped and asked for again, with the
+// copy listed as rejected too, up to regenerateMaxAttempts calls.
 func (s *ReasoningService) Regenerate(ctx context.Context, prompt string, kept []GeneratedQuestion, replace []QuestionToReplace,
 	onReplacement func(replaces string, q GeneratedQuestion) error) error {
 	prompt = strings.TrimSpace(prompt)
@@ -131,38 +143,86 @@ func (s *ReasoningService) Regenerate(ctx context.Context, prompt string, kept [
 		return ErrNothingToReplace
 	}
 
-	var b strings.Builder
-	fmt.Fprintf(&b, "Prompt: %s\n\nKept questions:\n", prompt)
-	if len(kept) == 0 {
-		b.WriteString("(none)\n")
-	}
-	for _, q := range kept {
-		fmt.Fprintf(&b, "- %s\n", q.Text)
-	}
-	fmt.Fprintf(&b, "\nReplace (%d):\n", len(replace))
+	texts := make([]string, len(replace))
 	for i, q := range replace {
-		fmt.Fprintf(&b, "%d. %s\n", i+1, q.Text)
+		texts[i] = q.Text
 	}
-	messages := []Message{
-		{Role: "system", Content: regenerateInstructions},
-		{Role: "user", Content: b.String()},
-	}
-
-	next := 0
-	err := s.streamQuestions(ctx, messages, func(q GeneratedQuestion) error {
-		if next >= len(replace) {
-			return nil // more than asked for: extra questions are ignored
-		}
-		id := replace[next].ID
-		next++
-		return onReplacement(id, q)
-	})
+	res, err := s.embedder.Embed(ctx, texts)
 	if err != nil {
 		return err
 	}
-	if next < len(replace) {
-		// Pending decision: what the user sees when fewer replacements come back.
-		return fmt.Errorf("the model returned %d of %d replacements", next, len(replace))
+
+	// rejected[i] holds the user's rejected question and every too-similar
+	// attempt at replacing it, with their vectors.
+	type rejection struct {
+		texts   []string
+		vectors [][]float32
+	}
+	rejected := make([]rejection, len(replace))
+	for i := range replace {
+		rejected[i] = rejection{texts: []string{replace[i].Text}, vectors: [][]float32{res.Vectors[i]}}
+	}
+	pending := make([]int, len(replace)) // indexes into replace still waiting
+	for i := range pending {
+		pending[i] = i
+	}
+
+	for attempt := 1; attempt <= regenerateMaxAttempts && len(pending) > 0; attempt++ {
+		var b strings.Builder
+		fmt.Fprintf(&b, "Prompt: %s\n\nKept:\n", prompt)
+		if len(kept) == 0 {
+			b.WriteString("(none)\n")
+		}
+		for _, q := range kept {
+			fmt.Fprintf(&b, "- %s\n", q.Text)
+		}
+		fmt.Fprintf(&b, "\nRejected (%d):\n", len(pending))
+		for n, i := range pending {
+			fmt.Fprintf(&b, "%d. %s\n", n+1, rejected[i].texts[0])
+			for _, t := range rejected[i].texts[1:] {
+				fmt.Fprintf(&b, "   Also rejected, too close: %s\n", t)
+			}
+		}
+		messages := []Message{
+			{Role: "system", Content: regenerateInstructions},
+			{Role: "user", Content: b.String()},
+		}
+
+		var still []int
+		next := 0
+		err := s.streamQuestions(ctx, messages, func(q GeneratedQuestion) error {
+			if next >= len(pending) {
+				return nil // more than asked for: extra questions are ignored
+			}
+			i := pending[next]
+			next++
+			emb, err := s.embedder.Embed(ctx, []string{q.Text})
+			if err != nil {
+				return err
+			}
+			v := emb.Vectors[0]
+			for _, r := range rejected[i].vectors {
+				if sim := cosine(v, r); sim > regenerateMaxSimilarity {
+					slog.Info("regenerate: dropped a question too close to a rejected one",
+						"similarity", sim, "rejected", replace[i].Text, "new", q.Text, "attempt", attempt)
+					rejected[i].texts = append(rejected[i].texts, q.Text)
+					rejected[i].vectors = append(rejected[i].vectors, v)
+					still = append(still, i)
+					return nil
+				}
+			}
+			return onReplacement(replace[i].ID, q)
+		})
+		if err != nil {
+			return err
+		}
+		pending = append(still, pending[next:]...)
+		slices.Sort(pending)
+	}
+	if len(pending) > 0 {
+		// Pending decision: what the user sees when not every question is replaced.
+		return fmt.Errorf("the model gave %d of %d different enough replacements after %d attempts",
+			len(replace)-len(pending), len(replace), regenerateMaxAttempts)
 	}
 	return nil
 }
