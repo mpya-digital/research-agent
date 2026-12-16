@@ -41,3 +41,12 @@ func (s *sseStream) send(event string, data any) error {
 	s.flusher.Flush()
 	return nil
 }
+
+// comment writes an SSE comment line, which browsers ignore; used to keep the connection open.
+func (s *sseStream) comment(text string) error {
+	if _, err := fmt.Fprintf(s.w, ": %s\n\n", text); err != nil {
+		return err
+	}
+	s.flusher.Flush()
+	return nil
+}
