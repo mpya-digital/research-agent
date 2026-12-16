@@ -12,15 +12,17 @@ import (
 // Deps are what the endpoints need.
 type Deps struct {
 	Reasoning *services.ReasoningService
+	Approvals services.ApprovalStore
 }
 
 type handlers struct {
 	reasoning *services.ReasoningService
+	approvals services.ApprovalStore
 }
 
 // NewHandler returns the router for all /api endpoints.
 func NewHandler(deps Deps) *http.ServeMux {
-	h := &handlers{reasoning: deps.Reasoning}
+	h := &handlers{reasoning: deps.Reasoning, approvals: deps.Approvals}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -28,6 +30,7 @@ func NewHandler(deps Deps) *http.ServeMux {
 	mux.HandleFunc("POST /api/decompose", h.decompose)
 	mux.HandleFunc("POST /api/regenerate", h.regenerate)
 	mux.HandleFunc("POST /api/coverage", h.coverage)
+	mux.HandleFunc("POST /api/question-sets", h.approve)
 	return mux
 }
 

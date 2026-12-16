@@ -69,8 +69,11 @@ func run(ctx context.Context) error {
 	reasoning := services.NewReasoningService(models, models)
 
 	server := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),
-		Handler:           httpapi.NewHandler(httpapi.Deps{Reasoning: reasoning}),
+		Addr: fmt.Sprintf(":%d", cfg.HTTPPort),
+		Handler: httpapi.NewHandler(httpapi.Deps{
+			Reasoning: reasoning,
+			Approvals: postgres.NewApprovalStore(postgres.NewReasoningTables(pool), client),
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	serverErr := make(chan error, 1)
