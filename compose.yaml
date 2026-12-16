@@ -35,5 +35,24 @@ services:
     command: ["ollama pull ${GENERATION_MODEL:-qwen3:4b-instruct} && ollama pull ${EMBEDDING_MODEL:-bge-m3}"]
     restart: "no"
 
+  # The Go backend (RA-67): HTTP API on 8080 and the River workers.
+  # Needs a .env next to this file (copy .env.example); database and Ollama
+  # are reached by service name.
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://research:research@database:5432/research?sslmode=disable
+      OLLAMA_URL: http://ollama:11434
+      HTTP_PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      database:
+        condition: service_started
+      ollama-pull:
+        condition: service_completed_successfully
+    restart: on-failure
+
 volumes:
   ollama-models:
