@@ -26,6 +26,7 @@ func NewHandler(deps Deps) *http.ServeMux {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("POST /api/decompose", h.decompose)
+	mux.HandleFunc("POST /api/regenerate", h.regenerate)
 	return mux
 }
 

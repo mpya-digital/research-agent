@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 )
@@ -109,3 +110,60 @@ func truncate(s string, n int) string {
 	}
 	return s[:n] + "…"
 }
+
+// QuestionToReplace is a question the user selected for regeneration.
+type QuestionToReplace struct {
+	ID string
+	GeneratedQuestion
+}
+
+// Regenerate asks the model for one new question per question in replace,
+// without repeating the kept ones, and calls onReplacement with the id of the
+// question each one replaces. New questions are matched to replace by order.
+func (s *ReasoningService) Regenerate(ctx context.Context, prompt string, kept []GeneratedQuestion, replace []QuestionToReplace,
+	onReplacement func(replaces string, q GeneratedQuestion) error) error {
+	prompt = strings.TrimSpace(prompt)
+	if prompt == "" {
+		return ErrEmptyPrompt
+	}
+	if len(replace) == 0 {
+		return ErrNothingToReplace
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "Prompt: %s\n\nKept questions:\n", prompt)
+	if len(kept) == 0 {
+		b.WriteString("(none)\n")
+	}
+	for _, q := range kept {
+		fmt.Fprintf(&b, "- %s\n", q.Text)
+	}
+	fmt.Fprintf(&b, "\nReplace (%d):\n", len(replace))
+	for i, q := range replace {
+		fmt.Fprintf(&b, "%d. %s\n", i+1, q.Text)
+	}
+	messages := []Message{
+		{Role: "system", Content: regenerateInstructions},
+		{Role: "user", Content: b.String()},
+	}
+
+	next := 0
+	err := s.streamQuestions(ctx, messages, func(q GeneratedQuestion) error {
+		if next >= len(replace) {
+			return nil // more than asked for: extra questions are ignored
+		}
+		id := replace[next].ID
+		next++
+		return onReplacement(id, q)
+	})
+	if err != nil {
+		return err
+	}
+	if next < len(replace) {
+		// Pending decision: what the user sees when fewer replacements come back.
+		return fmt.Errorf("the model returned %d of %d replacements", next, len(replace))
+	}
+	return nil
+}
+
+var ErrNothingToReplace = errors.New("no questions selected to replace")
