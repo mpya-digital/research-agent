@@ -66,7 +66,7 @@ func run(ctx context.Context) error {
 		ReasoningEffort: cfg.GenerationReasoningEffort,
 		Timeout:         cfg.GenerationTimeout,
 	}, &http.Client{})
-	reasoning := services.NewReasoningService(models)
+	reasoning := services.NewReasoningService(models, models)
 
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.HTTPPort),

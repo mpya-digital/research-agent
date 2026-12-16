@@ -35,8 +35,9 @@ text, no code fences.
 
 const regenerateInstructions = decomposeInstructions + `
 
-Some questions are already kept. Write one new question for each question
-listed under "Replace", in the same order. Each new question must be
-different from the one it replaces, and must not repeat or closely
-paraphrase a kept question. Prefer covering a part of the prompt that the
-kept questions miss.`
+The user has reviewed a set of questions. The ones under "Kept" are good.
+The ones under "Rejected" are wrong: the user does not want them. Write one
+new question for each rejected question, in the same order. A new question
+must not repeat, reword or narrow a rejected question; it should ask about
+something else. It must not repeat or closely paraphrase a kept question
+either. Prefer covering a part of the prompt that the kept questions miss.`
