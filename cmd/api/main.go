@@ -69,11 +69,18 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	listener := postgres.NewStatusListener(pool)
+	go listener.Run(ctx)
+
 	server := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.HTTPPort),
 		Handler: httpapi.NewHandler(httpapi.Deps{
 			Reasoning: reasoning,
 			Approvals: postgres.NewApprovalStore(tables, client),
+			Statuses: struct {
+				*postgres.StatusListener
+				*postgres.ReasoningTables
+			}{listener, tables},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
