@@ -33,6 +33,10 @@ func NewClient(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 			river.QueueDefault: {MaxWorkers: 10},
 		},
 		Workers: workers,
+		// Jobs for other nodes (e.g. question.ready for the Researcher) are
+		// inserted here but worked by another client, so don't require a
+		// worker for every kind this client inserts.
+		SkipUnknownJobCheck: true,
 		PeriodicJobs: []*river.PeriodicJob{
 			river.NewPeriodicJob(river.PeriodicInterval(time.Minute), func() (river.JobArgs, *river.InsertOpts) {
 				return pingArgs{}, nil
