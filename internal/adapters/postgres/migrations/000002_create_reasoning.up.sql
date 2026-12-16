@@ -31,11 +31,11 @@ create table questions (
 
 -- One row per question per embedding model. The vector has no fixed size, so
 -- models can be switched or run side by side without schema changes; vectors
--- are only ever compared within one model.
+-- are only ever compared within one model. vector_dims(embedding) gives the
+-- size.
 create table question_embeddings (
     question_id uuid not null references questions (id),
     model       text not null,
-    dimensions  int not null,
     embedding   vector not null,
     created_at  timestamptz not null default now(),
     primary key (question_id, model)
