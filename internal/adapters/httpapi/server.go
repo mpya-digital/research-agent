@@ -5,14 +5,27 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+
+	"github.com/mpya-digital/research-agent/internal/services"
 )
 
+// Deps are what the endpoints need.
+type Deps struct {
+	Reasoning *services.ReasoningService
+}
+
+type handlers struct {
+	reasoning *services.ReasoningService
+}
+
 // NewHandler returns the router for all /api endpoints.
-func NewHandler() *http.ServeMux {
+func NewHandler(deps Deps) *http.ServeMux {
+	h := &handlers{reasoning: deps.Reasoning}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.HandleFunc("POST /api/decompose", h.decompose)
 	return mux
 }
 
