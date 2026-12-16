@@ -27,6 +27,7 @@ func NewHandler(deps Deps) *http.ServeMux {
 	})
 	mux.HandleFunc("POST /api/decompose", h.decompose)
 	mux.HandleFunc("POST /api/regenerate", h.regenerate)
+	mux.HandleFunc("POST /api/coverage", h.coverage)
 	return mux
 }
 

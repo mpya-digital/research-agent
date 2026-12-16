@@ -13,10 +13,11 @@ import (
 // step of the CORE design).
 type ReasoningService struct {
 	generator Generator
+	embedder  Embedder
 }
 
-func NewReasoningService(generator Generator) *ReasoningService {
-	return &ReasoningService{generator: generator}
+func NewReasoningService(generator Generator, embedder Embedder) *ReasoningService {
+	return &ReasoningService{generator: generator, embedder: embedder}
 }
 
 // Decompose asks the model for research questions and calls onQuestion for
