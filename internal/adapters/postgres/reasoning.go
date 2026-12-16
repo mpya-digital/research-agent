@@ -86,11 +86,11 @@ func (t *ReasoningTables) SetStatus(ctx context.Context, tx pgx.Tx, questionID s
 // earlier one for the same model (a retried job must not add a second).
 func (t *ReasoningTables) InsertEmbedding(ctx context.Context, tx pgx.Tx, questionID, model string, vector []float32) error {
 	_, err := tx.Exec(ctx, `
-		insert into question_embeddings (question_id, model, dimensions, embedding)
-		values ($1, $2, $3, $4::vector)
+		insert into question_embeddings (question_id, model, embedding)
+		values ($1, $2, $3::vector)
 		on conflict (question_id, model) do update set
-			dimensions = excluded.dimensions, embedding = excluded.embedding, created_at = now()`,
-		questionID, model, len(vector), vectorLiteral(vector))
+			embedding = excluded.embedding, created_at = now()`,
+		questionID, model, vectorLiteral(vector))
 	if err != nil {
 		return fmt.Errorf("insert embedding of %s: %w", questionID, err)
 	}
