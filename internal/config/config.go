@@ -24,6 +24,9 @@ type Config struct {
 	// "low") for a thinking model. GENERATION_TIMEOUT caps every model call.
 	GenerationReasoningEffort string        `envvar:"GENERATION_REASONING_EFFORT" default:""`
 	GenerationTimeout         time.Duration `envvar:"GENERATION_TIMEOUT" default:"5m"`
+
+	// RA-50. Port of the HTTP server that serves /api.
+	HTTPPort int `envvar:"HTTP_PORT" default:"8080"`
 }
 
 func LoadConfiguration() (*Config, error) {
