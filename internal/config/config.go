@@ -20,6 +20,13 @@ type Config struct {
 	GenerationModel string `envvar:"GENERATION_MODEL" default:"qwen3:4b-instruct"`
 	EmbeddingModel  string `envvar:"EMBEDDING_MODEL" default:"bge-m3"`
 
+	// RA-71. Another OpenAI-compatible server for the generation model, e.g.
+	// https://api.anthropic.com for Claude. Empty GENERATION_URL means Ollama;
+	// GENERATION_API_KEY is sent as a bearer token when set. Embeddings stay
+	// on Ollama.
+	GenerationURL    string `envvar:"GENERATION_URL" default:""`
+	GenerationAPIKey string `envvar:"GENERATION_API_KEY" default:""`
+
 	// RA-49. Empty GENERATION_REASONING_EFFORT sends nothing; set it (e.g. "none",
 	// "low") for a thinking model. GENERATION_TIMEOUT caps every model call.
 	GenerationReasoningEffort string        `envvar:"GENERATION_REASONING_EFFORT" default:""`
