@@ -52,11 +52,13 @@ func run(ctx context.Context) error {
 	}
 
 	models := ollama.NewClient(ollama.Config{
-		BaseURL:         cfg.OllamaURL,
-		GenerationModel: cfg.GenerationModel,
-		EmbeddingModel:  cfg.EmbeddingModel,
-		ReasoningEffort: cfg.GenerationReasoningEffort,
-		Timeout:         cfg.GenerationTimeout,
+		BaseURL:          cfg.OllamaURL,
+		GenerationURL:    cfg.GenerationURL,
+		GenerationAPIKey: cfg.GenerationAPIKey,
+		GenerationModel:  cfg.GenerationModel,
+		EmbeddingModel:   cfg.EmbeddingModel,
+		ReasoningEffort:  cfg.GenerationReasoningEffort,
+		Timeout:          cfg.GenerationTimeout,
 	}, &http.Client{})
 	reasoning := services.NewReasoningService(models, models)
 	tables := postgres.NewReasoningTables(pool)

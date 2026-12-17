@@ -22,11 +22,16 @@ import (
 // Config holds the settings for Client. The zero value of ReasoningEffort
 // means the field is not sent; a zero Timeout means no cap.
 type Config struct {
-	BaseURL         string // e.g. http://localhost:11434
-	GenerationModel string
-	EmbeddingModel  string
-	ReasoningEffort string        // sent as reasoning_effort when set, e.g. "none" or "low"
-	Timeout         time.Duration // cap on every model call, on top of the caller's own deadline
+	BaseURL string // e.g. http://localhost:11434
+	// GenerationURL is another OpenAI-compatible server for Generate, e.g.
+	// https://api.anthropic.com; empty means BaseURL. GenerationAPIKey is
+	// sent there as a bearer token when set. Embed always uses BaseURL.
+	GenerationURL    string
+	GenerationAPIKey string
+	GenerationModel  string
+	EmbeddingModel   string
+	ReasoningEffort  string        // sent as reasoning_effort when set, e.g. "none" or "low"
+	Timeout          time.Duration // cap on every model call, on top of the caller's own deadline
 }
 
 // Client implements services.Generator and services.Embedder.
@@ -44,6 +49,10 @@ var (
 // and can take minutes; Config.Timeout caps each call instead.
 func NewClient(cfg Config, client *http.Client) *Client {
 	cfg.BaseURL = strings.TrimSuffix(cfg.BaseURL, "/")
+	cfg.GenerationURL = strings.TrimSuffix(cfg.GenerationURL, "/")
+	if cfg.GenerationURL == "" {
+		cfg.GenerationURL = cfg.BaseURL
+	}
 	return &Client{cfg: cfg, client: client}
 }
 
@@ -84,7 +93,7 @@ func (c *Client) Generate(ctx context.Context, messages []services.Message, onCh
 	for _, m := range messages {
 		req.Messages = append(req.Messages, chatMessage{Role: m.Role, Content: m.Content})
 	}
-	resp, err := c.post(ctx, "/v1/chat/completions", req)
+	resp, err := c.post(ctx, c.cfg.GenerationURL+"/v1/chat/completions", c.cfg.GenerationAPIKey, req)
 	if err != nil {
 		return err
 	}
@@ -150,7 +159,7 @@ func (c *Client) Embed(ctx context.Context, texts []string) (*services.Embedding
 	ctx, cancel := c.withCap(ctx)
 	defer cancel()
 
-	resp, err := c.post(ctx, "/v1/embeddings", embedRequest{Model: c.cfg.EmbeddingModel, Input: texts})
+	resp, err := c.post(ctx, c.cfg.BaseURL+"/v1/embeddings", "", embedRequest{Model: c.cfg.EmbeddingModel, Input: texts})
 	if err != nil {
 		return nil, err
 	}
@@ -191,16 +200,19 @@ func (c *Client) withCap(ctx context.Context) (context.Context, context.CancelFu
 	return context.WithTimeout(ctx, c.cfg.Timeout)
 }
 
-func (c *Client) post(ctx context.Context, path string, body any) (*http.Response, error) {
+func (c *Client) post(ctx context.Context, url, apiKey string, body any) (*http.Response, error) {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.BaseURL+path, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
 
 	resp, err := c.client.Do(req)
 	if err != nil {

@@ -31,8 +31,12 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: ollama:11434
+      GENERATION_URL: ${GENERATION_URL:-}
+      GENERATION_MODEL: ${GENERATION_MODEL:-qwen3:4b-instruct}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
     entrypoint: ["/bin/sh", "-c"]
-    command: ["ollama pull ${GENERATION_MODEL:-qwen3:4b-instruct} && ollama pull ${EMBEDDING_MODEL:-bge-m3}"]
+    # The generation model is only pulled when it runs in Ollama (no GENERATION_URL, RA-71).
+    command: ['if [ -z "$$GENERATION_URL" ]; then ollama pull "$$GENERATION_MODEL" || exit 1; fi; ollama pull "$$EMBEDDING_MODEL"']
     restart: "no"
 
   # The Go backend (RA-67): HTTP API on 8080 and the River workers.
