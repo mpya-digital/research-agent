@@ -47,8 +47,9 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	store := postgres.NewResearcherStore(pool)
 	stubs := &stubPorts{}
-	researcher := services.NewResearcherService(stubs, stubs, stubs, stubs)
+	researcher := services.NewResearcherService(store, store, stubs, stubs)
 
 	client, err := appriver.NewResearcherClient(pool, appriver.NewQuestionReadyWorker(researcher))
 	if err != nil {
@@ -66,25 +67,13 @@ func run(ctx context.Context) error {
 	return client.Stop(stopCtx)
 }
 
-// shortcut: walking-skeleton placeholders replaced in RA-45 (DB) and RA-46 (LLM + store).
+// shortcut: walking-skeleton placeholders replaced in RA-46 (LLM + finding store).
 type stubPorts struct{}
 
 var (
-	_ services.QuestionReader     = (*stubPorts)(nil)
-	_ services.EvidenceRetriever  = (*stubPorts)(nil)
 	_ services.FindingSynthesizer = (*stubPorts)(nil)
 	_ services.FindingStore       = (*stubPorts)(nil)
 )
-
-func (s *stubPorts) GetQuestion(ctx context.Context, questionID string) (*services.ResearchQuestion, error) {
-	slog.InfoContext(ctx, "stub: get question", "questionId", questionID)
-	return &services.ResearchQuestion{ID: questionID}, nil
-}
-
-func (s *stubPorts) RetrieveEvidence(ctx context.Context, q services.ResearchQuestion, limit int) ([]services.EvidencePassage, error) {
-	slog.InfoContext(ctx, "stub: retrieve evidence", "questionId", q.ID, "limit", limit)
-	return nil, nil
-}
 
 func (s *stubPorts) SynthesizeFinding(ctx context.Context, q services.ResearchQuestion, evidence []services.EvidencePassage) (*services.Finding, error) {
 	slog.InfoContext(ctx, "stub: synthesize finding", "questionId", q.ID, "passages", len(evidence))
