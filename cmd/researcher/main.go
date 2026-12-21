@@ -13,6 +13,7 @@ import (
 	"github.com/mpya-digital/research-agent/internal/adapters/postgres"
 	appriver "github.com/mpya-digital/research-agent/internal/adapters/river"
 	"github.com/mpya-digital/research-agent/internal/config"
+	"github.com/mpya-digital/research-agent/internal/jobs"
 	"github.com/mpya-digital/research-agent/internal/services"
 )
 
@@ -48,16 +49,21 @@ func run(ctx context.Context) error {
 
 	stubs := &stubPorts{}
 	researcher := services.NewResearcherService(stubs, stubs, stubs, stubs)
-	_ = researcher // wired to the River "researcher" queue worker in RA-44
 
-	slog.Info("researcher started")
+	client, err := appriver.NewResearcherClient(pool, appriver.NewQuestionReadyWorker(researcher))
+	if err != nil {
+		return err
+	}
+	if err := client.Start(ctx); err != nil {
+		return err
+	}
+	slog.Info("researcher started", "queue", jobs.ResearcherQueue)
 
 	<-ctx.Done()
-	// ctx is already cancelled, so give running jobs their own time to finish (RA-44).
+	// ctx is already cancelled, so give running jobs their own time to finish.
 	stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	_ = stopCtx
-	return nil
+	return client.Stop(stopCtx)
 }
 
 // shortcut: walking-skeleton placeholders replaced in RA-45 (DB) and RA-46 (LLM + store).
